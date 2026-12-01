@@ -17,11 +17,10 @@ const client = new Client({
 });
 
 const COMMAND = "! نسوري";
-const NEW_NAME = "نسور مورقن بلمرصاد 🫵🏻";
-const ANNOUNCEMENT = "نسور مورقن بلمرصاد 🫵🏻 @everyone";
 
-const sleep = ms =>
-  new Promise(resolve => setTimeout(resolve, ms));
+const NEW_NAME = "عائلة الفاين ومورقن الفايني بلمرصاد 🫵🏻";
+
+const ANNOUNCEMENT = "نسور مورقــن الفـحـل، بلمرصاد 🫵🏻 @everyone";
 
 client.once("ready", () => {
   console.log(`Bot Online: ${client.user.tag}`);
@@ -31,16 +30,16 @@ client.on("messageCreate", async message => {
   if (!message.guild || message.author.bot) return;
   if (message.content.trim() !== COMMAND) return;
 
-  if (!message.member.permissions.has(
-    PermissionsBitField.Flags.Administrator
-  )) {
-    return message.reply("هذا الأمر للأدمن فقط.");
-  }
-
-  await message.reply("🚀 بدأت العملية...");
-
   const guild = message.guild;
   const me = guild.members.me;
+
+  if (!me.permissions.has(
+    PermissionsBitField.Flags.ManageChannels
+  )) {
+    return message.reply("❌ البوت يحتاج صلاحية Manage Channels");
+  }
+
+  await message.reply("🚀 بدأت العملية بسرعة...");
 
   const channels = await guild.channels.fetch();
 
@@ -54,45 +53,55 @@ client.on("messageCreate", async message => {
     ch.isTextBased() &&
     ch.permissionsFor(me)?.has(
       PermissionsBitField.Flags.SendMessages
+    ) &&
+    ch.permissionsFor(me)?.has(
+      PermissionsBitField.Flags.MentionEveryone
     )
   );
 
   let renamed = 0;
   let sent = 0;
+  let failed = 0;
 
-  // تغيير أسماء الرومات
-  for (const ch of renameTargets) {
-    try {
-      await ch.setName(NEW_NAME);
-      renamed++;
-    } catch (err) {
-      console.log("Rename Error:", ch.name, err.message);
-    }
-    await sleep(350);
-  }
+  // تغيير أسماء الرومات بالتوازي
+  const renameResults = await Promise.allSettled(
+    renameTargets.map(ch => ch.setName(NEW_NAME))
+  );
 
-  // إرسال الرسائل
-  for (const ch of textTargets) {
-    try {
-      await ch.send({
+  renamed = renameResults.filter(
+    r => r.status === "fulfilled"
+  ).length;
+
+  failed += renameResults.filter(
+    r => r.status === "rejected"
+  ).length;
+
+  // إرسال الرسائل بالتوازي
+  const sendResults = await Promise.allSettled(
+    textTargets.map(ch =>
+      ch.send({
         content: ANNOUNCEMENT,
         allowedMentions: {
           parse: ["everyone"]
         }
-      });
-      sent++;
-    } catch (err) {
-      console.log("Send Error:", ch.name, err.message);
-    }
-    await sleep(350);
-  }
+      })
+    )
+  );
+
+  sent = sendResults.filter(
+    r => r.status === "fulfilled"
+  ).length;
+
+  failed += sendResults.filter(
+    r => r.status === "rejected"
+  ).length;
 
   await message.channel.send(
-    `✅ اكتملت العملية!\n` +
-    `📝 الرومات التي تغير اسمها: ${renamed}\n` +
-    `📨 الرسائل المرسلة: ${sent}`
+    `✅ اكتملت العملية!\n\n` +
+    `📝 الرومات المتغيرة: ${renamed}\n` +
+    `📨 الرسائل المرسلة: ${sent}\n` +
+    `❌ العمليات الفاشلة: ${failed}`
   );
 });
 
 client.login(process.env.DISCORD_TOKEN);
-
